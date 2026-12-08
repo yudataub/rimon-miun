@@ -82,6 +82,15 @@ h2{font-family:"Frank Ruhl Libre",serif;text-align:center;margin:18px 0 8px;font
 .sig{margin-top:28px;border:2px dashed rgba(251,191,36,.7);border-radius:16px;padding:12px 16px;text-align:center;font-size:15px;color:var(--soft)}
 .sig a{color:var(--gold);font-weight:700}
 .note{text-align:center;color:var(--soft);font-size:14px;margin:10px 0 0}
+.nt{margin-top:12px;text-align:center;font-family:"Heebo";font-size:15px}
+.nt>button.tg{background:none;border:0;color:var(--soft);text-decoration:underline;cursor:pointer;font:inherit}
+.nt form{display:none;margin-top:8px;text-align:right}.nt.open form{display:block}
+.nt textarea,.nt input{width:100%;font:16px "Heebo",sans-serif;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.95);color:#22203a;padding:9px 11px}
+.nt textarea{min-height:84px;resize:vertical}.nt input{margin-top:6px}
+.nt .row{display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.nt .send{font:700 16px "Heebo";border:0;border-radius:999px;padding:9px 20px;background:var(--gold);color:#2a1600;cursor:pointer}
+.nt .st{color:var(--soft);font-size:14px}
+.nt.gen{margin-top:26px;background:rgba(255,255,255,.07);border-radius:16px;padding:10px 14px}
 @media (max-width:560px){.levels{grid-template-columns:1fr}.opts{gap:7px}.opt{padding:12px 4px;border-radius:16px}.opt small{display:none}.topics{grid-template-columns:1fr 1fr}.tp{font-size:16px}}
 </style>
 <meta property="og:title" content="מעכב, לכתחילה או הידור? – הלכה ממקורה">
@@ -126,7 +135,7 @@ h2{font-family:"Frank Ruhl Libre",serif;text-align:center;margin:18px 0 8px;font
 <button class="opt b" data-l="ב">ב. לכתחילה<small>בדיעבד יצא</small></button>
 <button class="opt c" data-l="ג">ג. הידור<small>מנהג / מן המובחר</small></button>
 </div>
-<div class="fb" id="fb"><div class="t" id="fbt"></div><div id="fbx"></div><div class="src" id="fbs"></div><div class="next"><button class="big" id="next">הבא ←</button></div></div>
+<div class="fb" id="fb"><div class="t" id="fbt"></div><div id="fbx"></div><div class="src" id="fbs"></div><div class="nt" id="nt-case"></div><div class="next"><button class="big" id="next">הבא ←</button></div></div>
 </section>
 
 <section class="screen" id="s-end">
@@ -136,6 +145,8 @@ h2{font-family:"Frank Ruhl Libre",serif;text-align:center;margin:18px 0 8px;font
 <div class="go"><button class="big" id="again">🔄 שוב באותו נושא</button><button class="big sec" id="menu">📚 נושא אחר</button></div>
 <div class="rev" id="rev"></div>
 </section>
+
+<div class="nt gen" id="nt-gen"></div>
 
 <div class="sig">📚 עוד חומרי לימוד על הלכה – חינם, במאגר הקול החמישי: <a href="https://www.kol-toda.co.il/halacha/">https://www.kol-toda.co.il/halacha/</a><br>המאגר המלא: <a href="https://www.kol-toda.co.il/">https://www.kol-toda.co.il/</a></div>
 </div>
@@ -177,6 +188,7 @@ function start(k) {
   cur = k;
   if (k === "*") deck = shuffle(TOPICS.flatMap(t => t.cases.map(c => Object.assign({tp: t}, c)))).slice(0, MIX);
   else { const t = TOPICS.find(x => x.topic === k); deck = shuffle(t.cases.map(c => Object.assign({tp: t}, c))); }
+  deck.forEach(c => c.n = c.tp.cases.findIndex(x => x.t === c.t) + 1);
   i = 0; pts = 0; streak = 0; right = 0; wrong = []; show("s-play"); ask();
 }
 function ask() {
@@ -220,6 +232,7 @@ function answer(l) {
   }
   $("#fbx").textContent = c.why;
   $("#fbs").innerHTML = sources(c);
+  noteBox($("#nt-case"), "✏️ יש לך הערה על המקרה הזה? (טעות בדין, במקור, בתמונה או בניסוח)", () => ({page: c.tp.title, item: c.tp.topic + "-" + String(c.n).padStart(2, "0"), item_text: c.t + " [" + c.l + "]"}));
   $("#next").textContent = i + 1 < deck.length ? "הבא ←" : "לתוצאה 🏆";
   setTimeout(() => $("#fb").scrollIntoView({behavior: "smooth", block: "nearest"}), 60);
 }
@@ -238,6 +251,28 @@ function end() {
   show("s-end");
   if (window.KT) KT.end(); else tone([523, 659, 784, 1047], .14);
 }
+// 8.12.2026: readers' notes → kol-bot /notes (D1); checked by Claude, what is right is mailed to the owner (torah-game/notes)
+const NOTES_URL = "https://kol-bot.kol-bot.workers.dev/notes";
+function noteBox(el, label, ctx) {
+  el.className = el.className.replace(" open", "");
+  el.innerHTML = '<button type="button" class="tg">' + esc(label) + '</button><form><textarea maxlength="2000" placeholder="מה צריך לתקן? אם אפשר – עם מקור"></textarea>' +
+    '<input maxlength="80" placeholder="שם (לא חובה)"><input name="hp" style="display:none" tabindex="-1" autocomplete="off">' +
+    '<div class="row"><button class="send">שליחה</button><span class="st"></span></div></form>';
+  el.querySelector(".tg").onclick = () => { el.classList.toggle("open"); if (el.classList.contains("open")) el.querySelector("textarea").focus(); };
+  el.querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, ta = f.querySelector("textarea"), st = f.querySelector(".st"), bt = f.querySelector(".send"), text = ta.value.trim();
+    if (text.length < 2) { st.textContent = "כתבו את ההערה"; return; }
+    bt.disabled = true; st.textContent = "שולח…";
+    try {
+      const r = await fetch(NOTES_URL, {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(Object.assign({game: "rimon-miun", text, name: f.querySelectorAll("input")[0].value, hp: f.querySelectorAll("input")[1].value}, ctx()))});
+      if (!r.ok) throw 0;
+      f.innerHTML = '<span class="st">✅ תודה! ההערה התקבלה ותיבדק.</span>';
+    } catch (x) { bt.disabled = false; st.textContent = "השליחה נכשלה, נסו שוב"; }
+  };
+}
+noteBox($("#nt-gen"), "✏️ הערה על המשחק? (טעות, הצעה, נושא חסר)", () => ({page: document.querySelector(".screen.on").id === "s-play" ? "במשחק: " + deck[i].tp.title : "כללי", item: "", item_text: ""}));
 document.querySelectorAll(".opt").forEach(b => b.onclick = () => answer(b.dataset.l));
 $("#next").onclick = next;
 $("#again").onclick = () => start(cur);
